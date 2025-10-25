@@ -119,6 +119,10 @@ playground/
 .hydra/
 
 # Data
-demo_data/gr00t-gr1-apple-to-shelf/
+demo_data/
 tmp/
 output/
+rokaeSR3-Tissue-1023/
+rokaeSR3-Tissue-1023-2/
+rokaeSR3-Tissue-checkpoints2/
+

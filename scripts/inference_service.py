@@ -92,6 +92,9 @@ class ArgsConfig:
     http_server: bool = False
     """Whether to run it as HTTP server. Default is ZMQ server."""
 
+    debug_images: bool = False
+    """Whether to save debug images for comparing different video sources."""
+
 
 #####################################################################################
 
@@ -163,6 +166,11 @@ def main(args: ArgsConfig):
             denoising_steps=args.denoising_steps,
         )
 
+        # 设置调试模式
+        if args.debug_images:
+            policy.debug_mode = True
+            print("DEBUG: Debug image saving enabled. Images will be saved to /tmp/gr00t_debug_images/")
+
         # Start the server
         if args.http_server:
             from gr00t.eval.http_server import HTTPInferenceServer  # noqa: F401
@@ -200,7 +208,8 @@ def main(args: ArgsConfig):
             "state.left_hand": np.random.rand(1, 6),
             "state.right_hand": np.random.rand(1, 6),
             "state.waist": np.random.rand(1, 3),
-            "annotation.human.action.task_description": ["do your thing!"],
+            # "annotation.human.action.task_description": ["grasp bottle"],
+            "annotation.human.action.task_description": ["Grab tissue and place into box"],
         }
 
         if args.http_server:

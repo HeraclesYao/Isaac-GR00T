@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import json
+import os  # 添加os导入
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
@@ -104,6 +105,10 @@ class Gr00tPolicy(BasePolicy):
         else:
             self.embodiment_tag = embodiment_tag
 
+        # 添加调试模式属性
+        self.debug_mode = False
+        self.debug_counter = 0
+
         # Load model
         self._load_model(model_path)
         # Load transforms
@@ -175,8 +180,16 @@ class Gr00tPolicy(BasePolicy):
             if not isinstance(v, np.ndarray):
                 observations[k] = np.array(v)
 
+        # 新增：保存原始观测数据用于调试
+        if self.debug_mode:
+            self._save_debug_images(observations, "raw_input")
+
         # Apply transforms
         normalized_input = self.apply_transforms(observations)
+
+        # 新增：保存转换后的观测数据用于调试
+        if self.debug_mode:
+            self._save_debug_images(normalized_input, "normalized_input")
 
         normalized_action = self._get_action_from_normalized_input(normalized_input)
         unnormalized_action = self._get_unnormalized_action(normalized_action)
@@ -184,6 +197,93 @@ class Gr00tPolicy(BasePolicy):
         if not is_batch:
             unnormalized_action = squeeze_dict_values(unnormalized_action)
         return unnormalized_action
+
+    def _save_debug_images(self, observations: Dict[str, Any], prefix: str):
+        """
+        保存观测数据中的图像用于调试
+        """
+        import os
+        import cv2
+        from datetime import datetime
+        
+        # 创建调试目录
+        debug_dir = "/tmp/gr00t_debug_images"
+        os.makedirs(debug_dir, exist_ok=True)
+        
+        # 获取当前时间戳
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        
+        # 遍历观测数据，保存所有视频相关的图像
+        for key, value in observations.items():
+            print(f"DEBUG {prefix}: {key} - shape: {value.shape}, dtype: {value.dtype}")
+            if key.startswith("video."):
+                if isinstance(value, np.ndarray):
+                    # 打印图像信息
+                    print(f"DEBUG {prefix}: {key} - shape: {value.shape}, dtype: {value.dtype}, "
+                          f"min: {value.min()}, max: {value.max()}")
+                    
+                    # 保存图像
+                    if len(value.shape) >= 3:  # 确保是图像数据
+                        # 处理批量数据
+                        if len(value.shape) == 5:  # (B, T, H, W, C)
+                            batch_size = value.shape[0]
+                            time_steps = value.shape[1]
+                            for b in range(batch_size):
+                                for t in range(time_steps):
+                                    if t < value.shape[1]:  # 确保时间步有效
+                                        img = value[b, t]
+                                        self._save_single_image(img, debug_dir, prefix, key, timestamp, b, t)
+                        elif len(value.shape) == 4:  # (T, H, W, C)
+                            time_steps = value.shape[0]
+                            for t in range(time_steps):
+                                img = value[t]
+                                self._save_single_image(img, debug_dir, prefix, key, timestamp, 0, t)
+                        elif len(value.shape) == 3:  # (H, W, C)
+                            img = value
+                            self._save_single_image(img, debug_dir, prefix, key, timestamp, 0, 0)
+
+    def _save_single_image(self, img: np.ndarray, debug_dir: str, prefix: str, 
+                          key: str, timestamp: str, batch_idx: int, time_idx: int):
+        """
+        保存单个图像
+        """
+        import os
+        import cv2
+        
+        # 确保图像数据在有效范围内
+        if img.dtype == np.float32 or img.dtype == np.float64:
+            # 浮点图像，假设在[0,1]或[-1,1]范围内
+            if img.min() >= -1 and img.max() <= 1:
+                # 假设在[-1,1]范围内，转换到[0,255]
+                img_uint8 = ((img + 1) * 127.5).clip(0, 255).astype(np.uint8)
+            else:
+                # 假设在[0,1]范围内，转换到[0,255]
+                img_uint8 = (img * 255).clip(0, 255).astype(np.uint8)
+        elif img.dtype == np.uint8:
+            img_uint8 = img
+        else:
+            # 其他类型，直接转换到uint8
+            img_uint8 = img.astype(np.uint8)
+        
+        # 确保是3通道图像
+        if len(img_uint8.shape) == 2:
+            img_uint8 = cv2.cvtColor(img_uint8, cv2.COLOR_GRAY2BGR)
+        elif img_uint8.shape[-1] == 1:
+            img_uint8 = cv2.cvtColor(img_uint8[:,:,0], cv2.COLOR_GRAY2BGR)
+        elif img_uint8.shape[-1] == 3:
+            # 假设是RGB格式，转换为BGR用于保存
+            img_uint8 = cv2.cvtColor(img_uint8, cv2.COLOR_RGB2BGR)
+        
+        # 生成文件名
+        filename = f"{prefix}_{key.replace('.', '_')}_b{batch_idx}_t{time_idx}_{timestamp}.png"
+        filepath = os.path.join(debug_dir, filename)
+        
+        # 保存图像
+        success = cv2.imwrite(filepath, img_uint8)
+        if success:
+            print(f"DEBUG: Saved image to {filepath}")
+        else:
+            print(f"DEBUG: Failed to save image to {filepath}")
 
     def _get_action_from_normalized_input(self, normalized_input: Dict[str, Any]) -> torch.Tensor:
         # Set up autocast context if needed

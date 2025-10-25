@@ -376,3 +376,25 @@ For more details, see [CONTRIBUTING.md](CONTRIBUTING.md)
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ```
+
+## 使用方法 启动推论服务
+```bash
+#启动推论服务
+python scripts/inference_service.py --model-path nvidia/GR00T-N1.5-3B --server
+#启动客户端
+python scripts/inference_service.py  --client
+
+```
+## 为了想运行虚拟环境，需要 robocasa https://github.com/robocasa/robocasa-gr1-tabletop-tasks.git
+```bash
+
+```
+
+```bash
+# 运行测试脚本
+python scripts/inference_client_dataset_test.py \
+    --dataset_path=/home/yaoyh-4090/workspace/lerobot/demo_data/rokae_sr3 \
+    --data-config=rokae_sr3 \
+    --embodiment-tag=new_embodiment \
+    --video-backend=torchvision_av
+```
